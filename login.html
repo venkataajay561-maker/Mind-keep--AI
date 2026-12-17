@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}Login - MindKeep AI{% endblock %}
+
+{% block content %}
+<div class="card">
+    <div class="badge">Student Portal</div>
+    <h1>Student Login</h1>
+    <p class="subtitle">
+        Sign in with your registered email and password to open your dashboard.
+    </p>
+
+    <!-- This form sends email and password to the /login route using POST -->
+    <form method="POST" action="{{ url_for('login') }}">
+        <div class="form-group">
+            <label for="email">Email Address</label>
+            <input
+                type="email"
+                id="email"
+                name="email"
+                placeholder="Enter your email"
+                value="{{ form_email or '' }}"
+                required
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input
+                type="password"
+                id="password"
+                name="password"
+                placeholder="Enter your password"
+                required
+            >
+        </div>
+
+        <div class="forgot-password-row">
+            <a href="{{ url_for('forgot_password') }}">Forgot Password?</a>
+        </div>
+
+        <button type="submit" class="btn btn-primary btn-full">Login</button>
+    </form>
+
+    <div class="form-footer">
+        New to MindKeep AI? <a href="{{ url_for('register') }}">Create an account</a>
+    </div>
+</div>
+{% endblock %}

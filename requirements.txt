@@ -1,0 +1,6 @@
+# MindKeep AI - Required Python Packages
+# Compatible with Python 3.7.9
+
+Flask==2.2.5
+scikit-learn==1.0.2
+numpy==1.21.6

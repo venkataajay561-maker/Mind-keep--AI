@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+
+{% block title %}MindKeep AI - Personalized Learning Platform{% endblock %}
+
+{% block content %}
+<div class="card text-center">
+    <div class="badge">MindKeep AI</div>
+    <h1>MindKeep AI - Personalized Learning Platform</h1>
+    <p class="subtitle">
+        Welcome to MindKeep AI! Your AI-Powered Knowledge Retention and
+        Personalized Learning Predictor is up and running.
+    </p>
+
+    <div class="status-box">
+        Flask Server Status: Running Successfully
+    </div>
+    <div class="status-box">
+        SQLite Database Connected: mindkeep.db (Tables: {{ table_names }})
+    </div>
+
+    <!-- Action buttons depending on whether the student is logged in -->
+    <div class="btn-group">
+        {% if session.get('student_id') %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Go to My Dashboard</a>
+            <a href="{{ url_for('logout') }}" class="btn btn-secondary">Logout</a>
+        {% else %}
+            <a href="{{ url_for('register') }}" class="btn btn-primary">Create Student Account</a>
+            <a href="{{ url_for('login') }}" class="btn btn-secondary">Student Login</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -1,0 +1,632 @@
+{% extends "base.html" %}
+
+{% block title %}Student Dashboard - MindKeep AI{% endblock %}
+
+{% block content %}
+<div class="dashboard-wrapper">
+    <!-- Top Welcome Banner showing the logged-in student's name and Logout button -->
+    <div class="dashboard-header">
+        <div>
+            <h1>Welcome, {{ student_name }}!</h1>
+            <p>Track your subjects, study sessions, quiz marks, and AI knowledge retention ({{ student_email }}).</p>
+        </div>
+        <div class="header-actions">
+            <a href="{{ url_for('home') }}" class="btn btn-light">Home</a>
+            <a href="{{ url_for('logout') }}" class="btn btn-danger">Logout</a>
+        </div>
+    </div>
+
+    <!-- Summary Metric Cards -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <div class="stat-label">Total Topics Studied</div>
+            <div class="stat-value">{{ total_topics }}</div>
+            <div class="stat-hint">Unique topics saved in your account</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Average Quiz Score</div>
+            <div class="stat-value">{{ avg_quiz_score }}%</div>
+            <div class="stat-hint">Based on your recorded quiz marks</div>
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Predicted Retention</div>
+            {% if overall_retention is not none %}
+                <div class="stat-value">
+                    {{ overall_retention }}%
+                    <span class="retention-badge retention-badge-{{ overall_category|lower }}">
+                        {{ overall_category }}
+                    </span>
+                </div>
+                <div class="stat-hint">Low (0–40%), Medium (41–70%), High (71–100%)</div>
+            {% else %}
+                <div class="stat-value">--</div>
+                <div class="stat-hint">Add a learning record to predict retention</div>
+            {% endif %}
+        </div>
+
+        <div class="stat-card">
+            <div class="stat-label">Total Study Hours</div>
+            <div class="stat-value">{{ total_study_hours }} hrs</div>
+            <div class="stat-hint">{{ total_study_minutes }} mins &middot; {{ total_revisions }} revision(s)</div>
+        </div>
+    </div>
+
+    <!-- AI Knowledge Retention & Personalized Recommendations Section -->
+    <div class="panel-card ai-panel">
+        <div class="ai-header-row">
+            <div>
+                <div class="badge">Scikit-learn AI Predictor</div>
+                <h2>AI Knowledge Retention & Personalized Study Recommendations</h2>
+            </div>
+            <span class="model-mode-pill">{{ model_info.mode_label }}</span>
+        </div>
+
+        <div class="model-info-banner">
+            <strong>How this prediction works:</strong> {{ model_info.explanation }}
+            {% if model_info.mae is not none %}
+                <br><strong>Measured training error (MAE on your repeat sessions):</strong> {{ model_info.mae }} percentage points.
+            {% endif %}
+        </div>
+
+        {% if recommendations %}
+            <div class="recommendation-list">
+                {% for rec in recommendations %}
+                    <div class="recommendation-item recommendation-{{ rec.badge_class }}">
+                        <div class="recommendation-top">
+                            <span class="retention-badge retention-badge-{{ rec.badge_class }}">
+                                {{ rec.priority }}
+                            </span>
+                            <strong>{{ rec.title }}</strong>
+                        </div>
+                        <p>{{ rec.detail }}</p>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="empty-state">
+                <strong>No study recommendations yet.</strong><br>
+                Save at least one learning record below so MindKeep AI can predict your retention percentage and recommend what to revise!
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- Forgetting Risk Detection Section -->
+    <div class="panel-card ai-panel">
+        <div class="ai-header-row">
+            <div>
+                <div class="badge">Memory Decay Monitor</div>
+                <h2>Forgetting Risk Detection</h2>
+                <p class="panel-subtitle">
+                    Detects which topics you are most likely to forget based on your Scikit-learn retention prediction, quiz score, study time, revisions, and days since last study.
+                </p>
+            </div>
+            <div class="risk-summary-pills">
+                <span class="risk-badge risk-badge-high">High Risk: {{ risk_counts['High Risk'] }}</span>
+                <span class="risk-badge risk-badge-medium">Medium Risk: {{ risk_counts['Medium Risk'] }}</span>
+                <span class="risk-badge risk-badge-low">Low Risk: {{ risk_counts['Low Risk'] }}</span>
+            </div>
+        </div>
+
+        {% if not forgetting_risks %}
+            <div class="empty-state">
+                <strong>Insufficient learning data to detect forgetting risk.</strong><br>
+                Add your first study record below (with subject, topic, study time, and quiz score) to see each topic's forgetting risk percentage and revision plan.
+            </div>
+        {% else %}
+            {% if not has_sufficient_data %}
+                <div class="model-info-banner">
+                    <strong>Limited Personal History ({{ total_records }} of 3 records logged):</strong>
+                    Forgetting risk is currently estimated using our baseline Scikit-learn model plus days since last study. Log at least 3 learning records (and repeat quizzes over time) for deeper personalization.
+                </div>
+            {% endif %}
+
+            {% if stale_topics_count > 0 %}
+                <div class="stale-warning-banner">
+                    <strong>Attention:</strong> {{ stale_topics_count }} topic(s) have gone several days without revision and need review soon.
+                </div>
+            {% endif %}
+
+            <div class="table-responsive">
+                <table class="records-table">
+                    <thead>
+                        <tr>
+                            <th>Topic Name</th>
+                            <th>Last Studied Date</th>
+                            <th>Quiz Score</th>
+                            <th>Forgetting Risk %</th>
+                            <th>Risk Level</th>
+                            <th>Revision Recommendation</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for item in forgetting_risks %}
+                            <tr>
+                                <td>
+                                    <span class="subject-pill">{{ item['subject'] }}</span><br>
+                                    <strong>{{ item['topic'] }}</strong>
+                                </td>
+                                <td>
+                                    {{ item['last_studied_date'] }}<br>
+                                    <span class="muted-meta">
+                                        {{ item['days_label'] }}
+                                        {% if item['is_stale'] %}
+                                            &middot; <span class="stale-text">Unrevised gap</span>
+                                        {% endif %}
+                                    </span>
+                                </td>
+                                <td><span class="score-pill">{{ item['quiz_score'] }}%</span></td>
+                                <td>
+                                    <div class="risk-meter-wrap">
+                                        <strong>{{ item['forgetting_risk'] }}%</strong>
+                                        <div class="risk-bar-track">
+                                            <div class="risk-bar-fill risk-bar-{{ item['risk_css'] }}" style="width: {{ item['forgetting_risk'] }}%;"></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td>
+                                    <span class="risk-badge risk-badge-{{ item['risk_css'] }}">
+                                        {{ item['risk_level'] }}
+                                    </span>
+                                </td>
+                                <td class="recommendation-cell">{{ item['recommendation'] }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- My Revision Planner Section -->
+    <div class="panel-card ai-panel">
+        <div class="ai-header-row">
+            <div>
+                <div class="badge">Personalized Schedule</div>
+                <h2>My Revision Planner</h2>
+                <p class="panel-subtitle">
+                    Prioritizes topics with High and Medium forgetting risk and skips unnecessary schedules for Low-risk topics.
+                </p>
+            </div>
+            <div class="risk-summary-pills">
+                <span class="planner-pill planner-pill-today">Today: {{ planner.today_tasks|length }}</span>
+                <span class="planner-pill planner-pill-upcoming">Upcoming: {{ planner.upcoming_tasks|length }}</span>
+                <span class="planner-pill planner-pill-high">High Priority: {{ planner.high_priority_tasks|length }}</span>
+                <span class="planner-pill planner-pill-done">Completed: {{ planner.completed_tasks|length }}</span>
+            </div>
+        </div>
+
+        {% if planner.high_priority_tasks %}
+            <div class="high-priority-callout">
+                <strong>High-Priority Topics to Revise First:</strong>
+                {% for task in planner.high_priority_tasks %}
+                    <span class="priority-chip">{{ task['subject'] }}: {{ task['topic'] }} ({{ task['forgetting_risk'] }}% risk)</span>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if not records %}
+            <div class="empty-state">
+                <strong>No revision tasks yet.</strong><br>
+                Add your learning records below so MindKeep AI can build your personalized revision schedule.
+            </div>
+        {% elif not planner.today_tasks and not planner.upcoming_tasks and not planner.completed_tasks %}
+            <div class="model-info-banner">
+                <strong>No revisions needed right now!</strong> All of your studied topics currently have <strong>Low forgetting risk (0–30%)</strong>, so MindKeep AI avoided scheduling unnecessary revisions. Keep doing light regular reviews!
+            </div>
+        {% else %}
+            <!-- 1. Today's Revision Tasks -->
+            <div class="planner-group">
+                <h3 class="planner-subheading">Today's Revision Tasks ({{ planner.today_tasks|length }})</h3>
+                {% if planner.today_tasks %}
+                    <div class="table-responsive">
+                        <table class="records-table">
+                            <thead>
+                                <tr>
+                                    <th>Topic Name</th>
+                                    <th>Forgetting Risk</th>
+                                    <th>Recommended Date</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for task in planner.today_tasks %}
+                                    <tr>
+                                        <td>
+                                            <span class="subject-pill">{{ task['subject'] }}</span><br>
+                                            <strong>{{ task['topic'] }}</strong>
+                                        </td>
+                                        <td>
+                                            <span class="risk-badge risk-badge-{{ task['risk_css'] }}">
+                                                {{ task['risk_level'] }} ({{ task['forgetting_risk'] }}%)
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <strong>{{ task['recommended_date'] }}</strong><br>
+                                            <span class="muted-meta">{{ task['date_label'] }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="priority-badge priority-{{ task['priority_css'] }}">
+                                                {{ task['priority'] }}
+                                            </span>
+                                        </td>
+                                        <td><span class="status-badge status-pending">{{ task['status'] }}</span></td>
+                                        <td>
+                                            <form method="POST" action="{{ url_for('complete_revision', task_id=task['id']) }}">
+                                                <button type="submit" class="btn btn-complete">Mark Completed</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="planner-empty-note">You have no pending revision tasks scheduled for today.</p>
+                {% endif %}
+            </div>
+
+            <!-- 2. Upcoming Revisions -->
+            <div class="planner-group">
+                <h3 class="planner-subheading">Upcoming Revisions ({{ planner.upcoming_tasks|length }})</h3>
+                {% if planner.upcoming_tasks %}
+                    <div class="table-responsive">
+                        <table class="records-table">
+                            <thead>
+                                <tr>
+                                    <th>Topic Name</th>
+                                    <th>Forgetting Risk</th>
+                                    <th>Recommended Date</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for task in planner.upcoming_tasks %}
+                                    <tr>
+                                        <td>
+                                            <span class="subject-pill">{{ task['subject'] }}</span><br>
+                                            <strong>{{ task['topic'] }}</strong>
+                                        </td>
+                                        <td>
+                                            <span class="risk-badge risk-badge-{{ task['risk_css'] }}">
+                                                {{ task['risk_level'] }} ({{ task['forgetting_risk'] }}%)
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <strong>{{ task['recommended_date'] }}</strong><br>
+                                            <span class="muted-meta">{{ task['date_label'] }}</span>
+                                        </td>
+                                        <td>
+                                            <span class="priority-badge priority-{{ task['priority_css'] }}">
+                                                {{ task['priority'] }}
+                                            </span>
+                                        </td>
+                                        <td><span class="status-badge status-pending">{{ task['status'] }}</span></td>
+                                        <td>
+                                            <form method="POST" action="{{ url_for('complete_revision', task_id=task['id']) }}">
+                                                <button type="submit" class="btn btn-complete">Mark Completed</button>
+                                            </form>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="planner-empty-note">No upcoming revisions scheduled right now.</p>
+                {% endif %}
+            </div>
+
+            <!-- 3. Completed Revisions -->
+            <div class="planner-group">
+                <h3 class="planner-subheading">Completed Revisions ({{ planner.completed_tasks|length }})</h3>
+                {% if planner.completed_tasks %}
+                    <div class="table-responsive">
+                        <table class="records-table">
+                            <thead>
+                                <tr>
+                                    <th>Topic Name</th>
+                                    <th>Forgetting Risk (When Scheduled)</th>
+                                    <th>Scheduled Date</th>
+                                    <th>Priority</th>
+                                    <th>Status</th>
+                                    <th>Completed On</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for task in planner.completed_tasks %}
+                                    <tr>
+                                        <td>
+                                            <span class="subject-pill">{{ task['subject'] }}</span><br>
+                                            <strong>{{ task['topic'] }}</strong>
+                                        </td>
+                                        <td>
+                                            <span class="risk-badge risk-badge-{{ task['risk_css'] }}">
+                                                {{ task['risk_level'] }} ({{ task['forgetting_risk'] }}%)
+                                            </span>
+                                        </td>
+                                        <td>{{ task['recommended_date'] }}</td>
+                                        <td>
+                                            <span class="priority-badge priority-{{ task['priority_css'] }}">
+                                                {{ task['priority'] }}
+                                            </span>
+                                        </td>
+                                        <td><span class="status-badge status-completed">{{ task['status'] }}</span></td>
+                                        <td>{{ task['completed_at'] or '-' }}</td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% else %}
+                    <p class="planner-empty-note">No completed revisions yet. Click "Mark Completed" when you finish a task.</p>
+                {% endif %}
+            </div>
+        {% endif %}
+    </div>
+
+    <!-- My Learning Analytics Section -->
+    <div class="panel-card ai-panel" id="learning-analytics">
+        <div class="ai-header-row">
+            <div>
+                <div class="badge">Progress & Charts</div>
+                <h2>My Learning Analytics</h2>
+                <p class="panel-subtitle">
+                    Visual breakdown of your study hours, quiz progress, retention predictions, forgetting risks, and revision tasks.
+                </p>
+            </div>
+        </div>
+
+        <!-- 6 Required Analytics Statistics -->
+        <div class="analytics-stats-grid">
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Total Topics Studied</div>
+                <div class="mini-stat-value">{{ total_topics }}</div>
+            </div>
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Total Study Hours</div>
+                <div class="mini-stat-value">{{ total_study_hours }} hrs</div>
+                <div class="mini-stat-sub">{{ total_study_minutes }} mins total</div>
+            </div>
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Average Quiz Score</div>
+                <div class="mini-stat-value">{{ avg_quiz_score }}%</div>
+            </div>
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Avg Predicted Retention</div>
+                <div class="mini-stat-value">
+                    {% if overall_retention is not none %}{{ overall_retention }}%{% else %}--{% endif %}
+                </div>
+            </div>
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Completed Revisions</div>
+                <div class="mini-stat-value mini-stat-green">{{ completed_revisions_count }}</div>
+            </div>
+            <div class="mini-stat-box">
+                <div class="mini-stat-label">Pending Revisions</div>
+                <div class="mini-stat-value mini-stat-blue">{{ pending_revisions_count }}</div>
+            </div>
+        </div>
+
+        <!-- Personalized Insights from Actual Student Data -->
+        <div class="insights-box">
+            <h3 class="planner-subheading">Personalized Learning Insights</h3>
+            <div class="insights-grid">
+                {% for insight in analytics.insights %}
+                    <div class="insight-item">
+                        <span class="insight-tag insight-tag-{{ insight.badge }}">{{ insight.label }}</span>
+                        <p>{{ insight.text }}</p>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+
+        <!-- 5 Responsive Charts -->
+        <div class="charts-grid">
+            <div class="chart-card">
+                <h3>A. Learning Progress (Quiz Scores Over Time)</h3>
+                {% if analytics.has_records %}
+                    <div class="chart-canvas-wrap">
+                        <canvas id="learningProgressChart"></canvas>
+                    </div>
+                {% else %}
+                    <div class="chart-empty">Add learning records to see your quiz score trend over time.</div>
+                {% endif %}
+            </div>
+
+            <div class="chart-card">
+                <h3>B. Knowledge Retention by Topic</h3>
+                {% if analytics.has_records %}
+                    <div class="chart-canvas-wrap">
+                        <canvas id="knowledgeRetentionChart"></canvas>
+                    </div>
+                {% else %}
+                    <div class="chart-empty">Add topics to compare predicted retention percentages.</div>
+                {% endif %}
+            </div>
+
+            <div class="chart-card">
+                <h3>C. Forgetting Risk Breakdown</h3>
+                {% if analytics.has_records %}
+                    <div class="chart-canvas-wrap chart-canvas-doughnut">
+                        <canvas id="forgettingRiskChart"></canvas>
+                    </div>
+                {% else %}
+                    <div class="chart-empty">No topic risk data available yet.</div>
+                {% endif %}
+            </div>
+
+            <div class="chart-card">
+                <h3>D. Study Activity (Minutes by Date)</h3>
+                {% if analytics.has_records %}
+                    <div class="chart-canvas-wrap">
+                        <canvas id="studyActivityChart"></canvas>
+                    </div>
+                {% else %}
+                    <div class="chart-empty">Log study sessions to track daily study minutes.</div>
+                {% endif %}
+            </div>
+
+            <div class="chart-card chart-card-wide">
+                <h3>E. Revision Progress (Completed vs Pending Tasks)</h3>
+                {% if analytics.has_revision_data %}
+                    <div class="chart-canvas-wrap chart-canvas-doughnut">
+                        <canvas id="revisionProgressChart"></canvas>
+                    </div>
+                {% else %}
+                    <div class="chart-empty">
+                        No pending or completed revision tasks yet. Low-risk topics do not need revision schedules; add more topics or wait for review triggers to track revision progress.
+                    </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Content Grid: Left = Add Learning Record Form, Right = Saved Records Table -->
+    <div class="dashboard-grid">
+        <!-- Section 1: Add a New Learning Record -->
+        <div class="panel-card">
+            <div class="badge">Log Study Activity</div>
+            <h2>Add Learning Record</h2>
+            <p class="panel-subtitle">
+                Enter what you studied today. Every record is saved to SQLite and analyzed automatically by Scikit-learn.
+            </p>
+
+            <form method="POST" action="{{ url_for('dashboard') }}">
+                <div class="form-group">
+                    <label for="subject">Subject</label>
+                    <input
+                        type="text"
+                        id="subject"
+                        name="subject"
+                        placeholder="e.g., Data Structures"
+                        value="{{ form_data.subject if form_data else '' }}"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label for="topic">Topic</label>
+                    <input
+                        type="text"
+                        id="topic"
+                        name="topic"
+                        placeholder="e.g., Binary Search Trees"
+                        value="{{ form_data.topic if form_data else '' }}"
+                        required
+                    >
+                </div>
+
+                <div class="form-row-two">
+                    <div class="form-group">
+                        <label for="study_time">Study Time (minutes)</label>
+                        <input
+                            type="number"
+                            id="study_time"
+                            name="study_time"
+                            min="1"
+                            step="1"
+                            placeholder="e.g., 45"
+                            value="{{ form_data.study_time if form_data else '' }}"
+                            required
+                        >
+                    </div>
+
+                    <div class="form-group">
+                        <label for="quiz_score">Quiz Score (0–100)</label>
+                        <input
+                            type="number"
+                            id="quiz_score"
+                            name="quiz_score"
+                            min="0"
+                            max="100"
+                            step="0.5"
+                            placeholder="e.g., 85"
+                            value="{{ form_data.quiz_score if form_data else '' }}"
+                            required
+                        >
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <label for="revision_count">Revision Count</label>
+                    <input
+                        type="number"
+                        id="revision_count"
+                        name="revision_count"
+                        min="0"
+                        step="1"
+                        placeholder="e.g., 1"
+                        value="{{ form_data.revision_count if form_data else '0' }}"
+                        required
+                    >
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-full">Save Learning Record</button>
+            </form>
+        </div>
+
+        <!-- Section 2: Previously Saved Learning Records Table -->
+        <div class="panel-card">
+            <div class="badge">Your History & AI Scores</div>
+            <h2>Saved Learning Records</h2>
+            <p class="panel-subtitle">
+                Only you can view these records. Each row shows your predicted knowledge retention percentage and category.
+            </p>
+
+            {% if records %}
+                <div class="table-responsive">
+                    <table class="records-table">
+                        <thead>
+                            <tr>
+                                <th>Date</th>
+                                <th>Subject</th>
+                                <th>Topic</th>
+                                <th>Study Time</th>
+                                <th>Quiz Score</th>
+                                <th>Revisions</th>
+                                <th>Predicted Retention</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for record in records %}
+                                <tr>
+                                    <td>{{ record['date'] }}</td>
+                                    <td><span class="subject-pill">{{ record['subject'] }}</span></td>
+                                    <td><strong>{{ record['topic'] }}</strong></td>
+                                    <td>{{ record['study_time']|int if record['study_time'] == record['study_time']|int else record['study_time'] }} mins</td>
+                                    <td><span class="score-pill">{{ record['quiz_score'] }}%</span></td>
+                                    <td>{{ record['revision_count'] }}</td>
+                                    <td>
+                                        <strong>{{ record['predicted_retention'] }}%</strong>
+                                        <span class="retention-badge retention-badge-{{ record['retention_category']|lower }}">
+                                            {{ record['retention_category'] }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% else %}
+                <div class="empty-state">
+                    <strong>No learning records saved yet.</strong><br>
+                    Use the form on the left to add your first subject, topic, study time, and quiz score!
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Pass real student analytics data safely to static/js/analytics.js -->
+<script id="analytics-data" type="application/json">
+    {{ analytics.chart_data | tojson }}
+</script>
+<script src="{{ url_for('static', filename='js/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('static', filename='js/analytics.js') }}"></script>
+{% endblock %}

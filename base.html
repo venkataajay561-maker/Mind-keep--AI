@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <!-- Each child page can replace the title block; otherwise use the default title -->
+    <title>{% block title %}MindKeep AI - Personalized Learning Platform{% endblock %}</title>
+    <!-- Link to our blue-and-white CSS file inside static/css/style.css -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <!-- Top navigation bar shown on every page -->
+    <nav class="navbar">
+        <a href="{{ url_for('home') }}" class="brand">MindKeep AI</a>
+        <div class="nav-links">
+            <a href="{{ url_for('home') }}">Home</a>
+            {% if session.get('student_id') %}
+                <a href="{{ url_for('dashboard') }}">Dashboard</a>
+                <a href="{{ url_for('logout') }}" class="btn-nav-primary">Logout</a>
+            {% else %}
+                <a href="{{ url_for('login') }}">Login</a>
+                <a href="{{ url_for('register') }}" class="btn-nav-primary">Register</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    <!-- Main page area -->
+    <main class="page-container">
+        <!-- Show temporary feedback messages (e.g., "Registration successful!") -->
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% if messages %}
+                <div class="flash-container">
+                    {% for category, message in messages %}
+                        <div class="flash flash-{{ category }}">{{ message }}</div>
+                    {% endfor %}
+                </div>
+            {% endif %}
+        {% endwith %}
+
+        <!-- Child HTML pages insert their content here -->
+        {% block content %}{% endblock %}
+    </main>
+
+    <footer class="footer">
+        MindKeep AI &mdash; AI-Powered Knowledge Retention and Personalized Learning Predictor
+    </footer>
+</body>
+</html>

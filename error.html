@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}{{ error_title }} - MindKeep AI{% endblock %}
+
+{% block content %}
+<div class="card text-center">
+    <div class="badge">Notice ({{ error_code }})</div>
+    <h1>{{ error_title }}</h1>
+    <p class="subtitle">{{ error_message }}</p>
+    <div class="btn-group">
+        {% if session.get('student_id') %}
+            <a href="{{ url_for('dashboard') }}" class="btn btn-primary">Go to Dashboard</a>
+        {% else %}
+            <a href="{{ url_for('home') }}" class="btn btn-primary">Back to Home</a>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
